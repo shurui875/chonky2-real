@@ -1,0 +1,356 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen,
+    Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+  background: #f3f3f3;
+}
+
+/* Windows 11 style scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.35);
+}
+
+/* Drag overlay */
+.drag-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 120, 212, 0.08);
+  border: 3px dashed #0078d4;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.drag-overlay-content {
+  background: #0078d4;
+  color: white;
+  padding: 20px 40px;
+  border-radius: 8px;
+  font-size: 18px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+/* Favorites sidebar */
+.favorites-sidebar {
+  width: 240px;
+  min-width: 240px;
+  background: #fafafa;
+  border-right: 1px solid #e5e5e5;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.favorites-header {
+  padding: 12px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #333;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  border-bottom: 1px solid #e5e5e5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.favorites-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+
+.favorite-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  cursor: pointer;
+  font-size: 13px;
+  color: #333;
+  transition: background 0.1s;
+}
+
+.favorite-item:hover {
+  background: #e5f0ff;
+}
+
+.favorite-item.active {
+  background: #d0e2fc;
+}
+
+.favorite-item-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: #0078d4;
+}
+
+.favorite-item-name {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.favorite-item-remove {
+  opacity: 0;
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #666;
+  padding: 2px;
+  border-radius: 3px;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.favorite-item:hover .favorite-item-remove {
+  opacity: 1;
+}
+
+.favorite-item-remove:hover {
+  background: #ccc;
+  color: #333;
+}
+
+/* Clipboard create dialog */
+.clip-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.clip-dialog {
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+  width: 480px;
+  max-width: 90vw;
+  overflow: hidden;
+}
+
+.clip-dialog-header {
+  padding: 16px 20px;
+  font-size: 16px;
+  font-weight: 600;
+  border-bottom: 1px solid #e5e5e5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.clip-dialog-body {
+  padding: 20px;
+}
+
+.clip-dialog-row {
+  margin-bottom: 16px;
+}
+
+.clip-dialog-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: #333;
+  margin-bottom: 6px;
+  display: block;
+}
+
+.clip-dialog-input,
+.clip-dialog-select {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.clip-dialog-input:focus,
+.clip-dialog-select:focus {
+  border-color: #0078d4;
+  box-shadow: 0 0 0 1px #0078d4;
+}
+
+.clip-dialog-preview {
+  background: #f5f5f5;
+  border: 1px solid #e0e0e0;
+  border-radius: 4px;
+  padding: 10px;
+  font-size: 12px;
+  font-family: 'Courier New', monospace;
+  max-height: 120px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* Read-only clipboard content preview */
+.clip-dialog-content-preview {
+  background: #fafafa;
+  border: 1px solid #e0e0e0;
+  border-radius: 4px;
+  padding: 12px;
+  font-size: 13px;
+  font-family: 'Courier New', monospace;
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: #333;
+  user-select: text;
+}
+
+.clip-dialog-footer {
+  padding: 12px 20px;
+  border-top: 1px solid #e5e5e5;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.btn {
+  padding: 6px 16px;
+  border-radius: 4px;
+  font-size: 14px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all 0.15s;
+}
+
+.btn-primary {
+  background: #0078d4;
+  color: white;
+  border-color: #0078d4;
+}
+
+.btn-primary:hover {
+  background: #106ebe;
+}
+
+.btn-secondary {
+  background: #f3f3f3;
+  color: #333;
+  border-color: #ccc;
+}
+
+.btn-secondary:hover {
+  background: #e5e5e5;
+}
+
+/* Toast notification */
+.toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #333;
+  color: white;
+  padding: 10px 24px;
+  border-radius: 6px;
+  font-size: 14px;
+  z-index: 10001;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  animation: toast-in 0.2s ease;
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translate(-50%, 10px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+/* Path bar */
+.path-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  background: #fafafa;
+  border-bottom: 1px solid #e5e5e5;
+  font-size: 13px;
+}
+
+.path-segment {
+  cursor: pointer;
+  color: #333;
+  padding: 2px 6px;
+  border-radius: 3px;
+  transition: background 0.1s;
+}
+
+.path-segment:hover {
+  background: #e5f0ff;
+}
+
+.path-separator {
+  color: #999;
+  font-size: 10px;
+}
+
+.path-current {
+  color: #0078d4;
+  font-weight: 500;
+}
+
+/* Chonky overrides for Windows 11 look */
+.chonky-file-browser {
+  font-family: inherit !important;
+}
+
+.chonky-file-browser .chonky-toolbar-button {
+  border-radius: 4px !important;
+}
+
+.chonky-file-entry {
+  border-radius: 4px !important;
+}
+
+/* Prevent date/size column clipping */
+[class*='listFileEntry'] {
+  padding-right: 16px !important;
+  min-width: 0 !important;
+}
+
+[class*='listFileEntryProperty'] {
+  white-space: nowrap !important;
+  overflow: visible !important;
+  padding-left: 24px !important;
+}
+
+/* Hide size column for directories handled via data; keep clean spacing */
+.chonky-fileListWrapper {
+  padding-right: 8px;
+}
