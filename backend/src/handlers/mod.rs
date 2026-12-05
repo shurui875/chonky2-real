@@ -11,6 +11,14 @@ use std::time::SystemTime;
 use std::fs;
 use chrono::{TimeZone, Utc};
 
+// ── App state ─────────────────────────────────────────────────────────
+
+#[derive(Clone)]
+pub struct AppState {
+    pub root: PathBuf,
+    pub token: String,
+}
+
 // ── Data types ──────────────────────────────────────────────────────────
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -61,6 +69,11 @@ pub struct RenameRequest {
 #[derive(Debug, Deserialize)]
 pub struct ReadQuery {
     pub path: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AuthRequest {
+    pub token: String,
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────
@@ -150,11 +163,11 @@ fn decode_content(content: &str, content_type: Option<&str>) -> Result<Vec<u8>, 
 // ── Handlers ────────────────────────────────────────────────────────────
 
 pub async fn list_directory(
-    State(root): State<PathBuf>,
+    State(state): State<AppState>,
     Query(params): Query<ListQuery>,
 ) -> Result<Json<Vec<FileEntry>>, StatusCode> {
     let requested = params.path.unwrap_or_else(|| ".".to_string());
-    let resolved = resolve_path(&requested, &root).map_err(|_| StatusCode::FORBIDDEN)?;
+    let resolved = resolve_path(&requested, &state.root).map_err(|_| StatusCode::FORBIDDEN)?;
     if !resolved.is_dir() {
         return Err(StatusCode::BAD_REQUEST);
     }
@@ -170,7 +183,7 @@ pub async fn list_directory(
                 let fname = e.file_name();
                 let name = fname.to_string_lossy();
                 if name.starts_with('.') { return None; }
-                entry_from_path(&p, &root).ok()
+                entry_from_path(&p, &state.root).ok()
             })
         })
         .collect();
@@ -179,10 +192,10 @@ pub async fn list_directory(
 }
 
 pub async fn mkdir(
-    State(root): State<PathBuf>,
+    State(state): State<AppState>,
     Json(req): Json<MkdirRequest>,
 ) -> Result<StatusCode, StatusCode> {
-    let resolved = resolve_path(&req.path, &root).map_err(|_| StatusCode::FORBIDDEN)?;
+    let resolved = resolve_path(&req.path, &state.root).map_err(|_| StatusCode::FORBIDDEN)?;
     fs::create_dir_all(&resolved).map_err(|e| {
         tracing::error!("Failed to create dir {}: {}", resolved.display(), e);
         StatusCode::INTERNAL_SERVER_ERROR
@@ -191,10 +204,10 @@ pub async fn mkdir(
 }
 
 pub async fn create_file(
-    State(root): State<PathBuf>,
+    State(state): State<AppState>,
     Json(req): Json<CreateFileRequest>,
 ) -> Result<StatusCode, (StatusCode, Json<serde_json::Value>)> {
-    let resolved = resolve_path(&req.path, &root)
+    let resolved = resolve_path(&req.path, &state.root)
         .map_err(|e| (StatusCode::FORBIDDEN, Json(serde_json::json!({ "error": e }))))?;
 
     if let Some(parent) = resolved.parent() {
@@ -215,10 +228,10 @@ pub async fn create_file(
 }
 
 pub async fn write_file(
-    State(root): State<PathBuf>,
+    State(state): State<AppState>,
     Json(req): Json<WriteRequest>,
 ) -> Result<StatusCode, (StatusCode, Json<serde_json::Value>)> {
-    let resolved = resolve_path(&req.path, &root)
+    let resolved = resolve_path(&req.path, &state.root)
         .map_err(|e| (StatusCode::FORBIDDEN, Json(serde_json::json!({ "error": e }))))?;
 
     let bytes = decode_content(&req.content, req.content_type.as_deref()).map_err(|e| {
@@ -233,10 +246,10 @@ pub async fn write_file(
 }
 
 pub async fn read_file(
-    State(root): State<PathBuf>,
+    State(state): State<AppState>,
     Query(params): Query<ReadQuery>,
 ) -> Result<(StatusCode, Json<serde_json::Value>), StatusCode> {
-    let resolved = resolve_path(&params.path, &root).map_err(|_| StatusCode::FORBIDDEN)?;
+    let resolved = resolve_path(&params.path, &state.root).map_err(|_| StatusCode::FORBIDDEN)?;
     if resolved.is_dir() {
         return Err(StatusCode::BAD_REQUEST);
     }
@@ -276,16 +289,16 @@ pub async fn read_file(
 }
 
 pub async fn delete_entry(
-    State(root): State<PathBuf>,
+    State(state): State<AppState>,
     Json(req): Json<DeleteRequest>,
 ) -> Result<StatusCode, (StatusCode, Json<serde_json::Value>)> {
-    let resolved = resolve_path(&req.path, &root)
+    let resolved = resolve_path(&req.path, &state.root)
         .map_err(|e| (StatusCode::FORBIDDEN, Json(serde_json::json!({ "error": e }))))?;
 
-    if resolved == root {
+    if resolved == state.root {
         return Err((
             StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({ "error": "Cannot delete root" })),
+            Json(serde_json::json!({ "error": "Cannot delete state.root" })),
         ));
     }
 
@@ -316,18 +329,18 @@ pub async fn delete_entry(
 }
 
 pub async fn rename_entry(
-    State(root): State<PathBuf>,
+    State(state): State<AppState>,
     Json(req): Json<RenameRequest>,
 ) -> Result<StatusCode, (StatusCode, Json<serde_json::Value>)> {
-    let from = resolve_path(&req.from, &root)
+    let from = resolve_path(&req.from, &state.root)
         .map_err(|e| (StatusCode::FORBIDDEN, Json(serde_json::json!({ "error": e }))))?;
-    let to = resolve_path(&req.to, &root)
+    let to = resolve_path(&req.to, &state.root)
         .map_err(|e| (StatusCode::FORBIDDEN, Json(serde_json::json!({ "error": e }))))?;
 
-    if from == root {
+    if from == state.root {
         return Err((
             StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({ "error": "Cannot rename root" })),
+            Json(serde_json::json!({ "error": "Cannot rename state.root" })),
         ));
     }
 
@@ -345,7 +358,7 @@ pub async fn rename_entry(
 }
 
 pub async fn upload_file(
-    State(root): State<PathBuf>,
+    State(state): State<AppState>,
     mut multipart: axum::extract::Multipart,
 ) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
     let mut uploaded: Vec<serde_json::Value> = Vec::new();
@@ -387,7 +400,7 @@ pub async fn upload_file(
 
         // File field: save to target directory
         let name = file_name.unwrap();
-        let target_dir = resolve_path(&target_path, &root)
+        let target_dir = resolve_path(&target_path, &state.root)
             .map_err(|e| (StatusCode::FORBIDDEN, Json(serde_json::json!({ "error": e }))))?;
 
         fs::create_dir_all(&target_dir).map_err(|e| {
@@ -433,7 +446,7 @@ pub async fn upload_file(
         uploaded.push(serde_json::json!({
             "name": name,
             "path": file_path
-                .strip_prefix(&root)
+                .strip_prefix(&state.root)
                 .unwrap_or(&file_path)
                 .to_string_lossy(),
             "size": buf.len(),
@@ -444,10 +457,10 @@ pub async fn upload_file(
 }
 
 pub async fn download_file(
-    State(root): State<PathBuf>,
+    State(state): State<AppState>,
     Query(params): Query<ReadQuery>,
 ) -> Result<impl IntoResponse, StatusCode> {
-    let resolved = resolve_path(&params.path, &root).map_err(|_| StatusCode::FORBIDDEN)?;
+    let resolved = resolve_path(&params.path, &state.root).map_err(|_| StatusCode::FORBIDDEN)?;
     if resolved.is_dir() {
         return Err(StatusCode::BAD_REQUEST);
     }
@@ -482,9 +495,23 @@ pub async fn download_file(
     ))
 }
 
-pub async fn get_root_path(State(root): State<PathBuf>) -> Json<serde_json::Value> {
+pub async fn get_root_path(State(state): State<AppState>) -> Json<serde_json::Value> {
     Json(serde_json::json!({
-        "root": root.to_string_lossy(),
-        "root_name": root.file_name().unwrap_or_default().to_string_lossy(),
+        "root": state.root.to_string_lossy(),
+        "root_name": state.root.file_name().unwrap_or_default().to_string_lossy(),
     }))
+}
+
+/// Validate a user-provided access token (called by the frontend login screen).
+pub async fn validate_token(
+    State(state): State<AppState>,
+    Json(req): Json<AuthRequest>,
+) -> Result<StatusCode, (StatusCode, Json<serde_json::Value>)> {
+    if req.token.is_empty() || req.token != state.token {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({ "error": "Invalid access token" })),
+        ));
+    }
+    Ok(StatusCode::OK)
 }

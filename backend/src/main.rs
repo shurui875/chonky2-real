@@ -45,13 +45,14 @@ fn get_or_create_token() -> String {
     }
 }
 
-/// Reject any /api/* request that lacks a valid access token.
+/// Reject any /api/* request (except /api/auth) that lacks a valid access token.
 async fn require_token(
-    State(token): State<String>,
+    State(state): State<handlers::AppState>,
     request: Request,
     next: Next,
 ) -> Response {
-    if request.uri().path().starts_with("/api/") {
+    let path = request.uri().path();
+    if path.starts_with("/api/") && path != "/api/auth" {
         let provided = request
             .headers()
             .get("x-access-token")
@@ -60,7 +61,7 @@ async fn require_token(
             .map(|v| v.trim().trim_start_matches("Bearer ").to_string())
             .unwrap_or_default();
 
-        if provided.is_empty() || provided != token {
+        if provided.is_empty() || provided != state.token {
             return (
                 StatusCode::UNAUTHORIZED,
                 "Unauthorized: invalid or missing access token",
@@ -69,11 +70,6 @@ async fn require_token(
         }
     }
     next.run(request).await
-}
-
-/// Escape a token for safe embedding inside a JavaScript string literal.
-fn js_escape(token: &str) -> String {
-    token.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
 #[tokio::main]
@@ -140,32 +136,18 @@ async fn main() {
     }
 
     let index_html = frontend_dist.join("index.html");
-    let token_for_html = access_token.clone();
 
-    // Serve index.html with the access token injected (ServeDir would serve
-    // the directory index directly, bypassing injection).
+    // Serve index.html as-is (the frontend asks the user for the token
+    // on load, so no token is embedded here).
     let index_handler = move || {
         let index = index_html.clone();
-        let token = token_for_html.clone();
         async move {
             match std::fs::read(&index) {
-                Ok(content) => {
-                    let mut html = String::from_utf8_lossy(&content).to_string();
-                    let inject = format!(
-                        "<script>window.__ACCESS_TOKEN__=\"{}\";</script>",
-                        js_escape(&token)
-                    );
-                    if let Some(pos) = html.find("</head>") {
-                        html.insert_str(pos, &inject);
-                    } else {
-                        html.push_str(&inject);
-                    }
-                    axum::response::Response::builder()
-                        .status(StatusCode::OK)
-                        .header(axum::http::header::CONTENT_TYPE, "text/html; charset=utf-8")
-                        .body(axum::body::Body::from(html))
-                        .unwrap()
-                }
+                Ok(content) => axum::response::Response::builder()
+                    .status(StatusCode::OK)
+                    .header(axum::http::header::CONTENT_TYPE, "text/html; charset=utf-8")
+                    .body(axum::body::Body::from(content))
+                    .unwrap(),
                 Err(_) => axum::response::Response::builder()
                     .status(StatusCode::NOT_FOUND)
                     .header(axum::http::header::CONTENT_TYPE, "text/plain")
@@ -176,7 +158,9 @@ async fn main() {
     };
 
     let app = Router::new()
-        // API routes (take priority)
+        // Token validation endpoint — public (the login screen calls it)
+        .route("/api/auth", post(handlers::validate_token))
+        // API routes (require token)
         .route("/api/root", get(handlers::get_root_path))
         .route("/api/list", get(handlers::list_directory))
         .route("/api/mkdir", post(handlers::mkdir))
@@ -197,10 +181,16 @@ async fn main() {
         .layer(TraceLayer::new_for_http())
         // Token gate: must be outermost so it wraps everything
         .layer(middleware::from_fn_with_state(
-            access_token.clone(),
+            handlers::AppState {
+                root: root.clone(),
+                token: access_token.clone(),
+            },
             require_token,
         ))
-        .with_state(root);
+        .with_state(handlers::AppState {
+            root,
+            token: access_token,
+        });
 
     let addr = SocketAddr::from(([0, 0, 0, 0], 8080));
     tracing::info!("Listening on http://{}", addr);

@@ -8,6 +8,9 @@ import {
   renameEntry,
   uploadFiles,
   getFileIconName,
+  auth,
+  setAccessToken,
+  hasAccessToken,
 } from '../provider/FileProvider';
 import type { FileEntry } from '../types';
 import { FavoritesSidebar } from './FavoritesSidebar';
@@ -125,12 +128,126 @@ function filesToFolderChain(files: FileData[]): FileData[] {
 
 // ── Component ───────────────────────────────────────────────────────────
 
+const TOKEN_KEY = 'fm_access_token';
+
 export function FileManager() {
   return (
     <ErrorBoundary>
-      <FileManagerInner />
+      <AuthGate />
     </ErrorBoundary>
   );
+}
+
+/// On page load, request an access token from the user (login screen).
+/// A previously stored token is re-validated first; if invalid, the
+/// login screen shows again.
+function AuthGate() {
+  const [authed, setAuthed] = useState<boolean | null>(null);
+  const [tokenInput, setTokenInput] = useState('');
+  const [loginError, setLoginError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    const stored = sessionStorage.getItem(TOKEN_KEY);
+    if (stored && hasAccessToken() === false) {
+      setAccessToken(stored);
+    }
+    (async () => {
+      if (stored) {
+        try {
+          await auth(stored);
+          if (!cancelled) setAuthed(true);
+        } catch {
+          if (!cancelled) {
+            sessionStorage.removeItem(TOKEN_KEY);
+            setAuthed(false);
+          }
+        }
+      } else {
+        if (!cancelled) setAuthed(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  const handleLogin = useCallback(async () => {
+    setLoginError('');
+    if (!tokenInput.trim()) {
+      setLoginError('Please enter the access token.');
+      return;
+    }
+    try {
+      await auth(tokenInput.trim());
+      sessionStorage.setItem(TOKEN_KEY, tokenInput.trim());
+      setAccessToken(tokenInput.trim());
+      setAuthed(true);
+    } catch (e) {
+      setLoginError(e instanceof Error ? e.message : 'Invalid access token');
+    }
+  }, [tokenInput]);
+
+  if (authed === null) {
+    return (
+      <div style={{ display: 'flex', height: '100%', alignItems: 'center', justifyContent: 'center', fontSize: 14, color: '#666' }}>
+          Verifying access token...
+        </div>
+    );
+  }
+
+  if (!authed) {
+    return (
+      <div style={{ display: 'flex', height: '100%', alignItems: 'center', justifyContent: 'center', background: '#f3f3f3' }}>
+        <div style={{ width: 380, background: '#fff', borderRadius: 8, boxShadow: '0 2px 12px rgba(0,0,0,0.12)', overflow: 'hidden' }}>
+          <div style={{ padding: '20px 24px', borderBottom: '1px solid #e5e5e5', fontSize: 16, fontWeight: 600 }}>
+            File Manager — Sign in
+          </div>
+          <div style={{ padding: 24 }}>
+            <p style={{ fontSize: 13, color: '#666', marginBottom: 16 }}>
+              Enter the access token to connect to this server.
+            </p>
+            <input
+              type="password"
+              value={tokenInput}
+              onChange={(e) => setTokenInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') handleLogin(); }}
+              placeholder="Access token"
+              autoFocus
+              style={{
+                width: '100%',
+                padding: '8px 12px',
+                border: '1px solid #ccc',
+                borderRadius: 4,
+                fontSize: 14,
+                boxSizing: 'border-box',
+                outline: 'none',
+              }}
+            />
+            {loginError && (
+              <div style={{ color: '#d13438', fontSize: 13, marginTop: 8 }}>{loginError}</div>
+            )}
+            <button
+              onClick={handleLogin}
+              style={{
+                marginTop: 16,
+                width: '100%',
+                padding: '8px 0',
+                background: '#0078d4',
+                color: '#fff',
+                border: 'none',
+                borderRadius: 4,
+                fontSize: 14,
+                cursor: 'pointer',
+              }}
+            >
+              Connect
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return <FileManagerInner />;
 }
 
 function FileManagerInner() {

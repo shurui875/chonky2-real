@@ -2,16 +2,32 @@ import type { FileEntry, RootInfo, ReadFileResponse } from '../types';
 
 const API_BASE = '/api';
 
-// Access token injected into the page by the backend (see main.rs).
-// In dev mode (vite dev server) it may be absent — requests then proceed
-// without the header and the dev backend should run without the token gate.
-const TOKEN: string =
-  typeof window !== 'undefined' && (window as any).__ACCESS_TOKEN__
-    ? String((window as any).__ACCESS_TOKEN__)
-    : '';
+// Access token provided by the user through the login screen.
+let accessToken = '';
+
+export function setAccessToken(token: string) {
+  accessToken = token;
+}
+
+export function hasAccessToken(): boolean {
+  return accessToken.length > 0;
+}
+
+// Validate a token against the backend (called by the login screen).
+export async function auth(token: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/auth`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error(body.error || `HTTP ${res.status}`);
+  }
+}
 
 function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
-  return { 'X-Access-Token': TOKEN, ...extra };
+  return { 'X-Access-Token': accessToken, ...extra };
 }
 
 async function handleResponse<T>(res: Response): Promise<T> {
@@ -32,7 +48,7 @@ async function apiFetch(url: string, init: RequestInit = {}): Promise<Response> 
     },
   });
   if (res.status === 401) {
-    throw new Error('Unauthorized: invalid or missing access token');
+    throw new Error('Session expired: invalid or missing access token');
   }
   return res;
 }
