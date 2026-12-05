@@ -27,8 +27,15 @@ chmod +x build.sh
 |---|---|---|
 | `ROOT_DIR` | `$HOME` | Root directory for file operations |
 | `FRONTEND_DIST` | `../frontend/dist` (relative to exe) | Path to built frontend |
+| `ACCESS_TOKEN` | auto-generated (`openssl rand -hex 24`) | Access token for API calls; the token is injected into the served page and sent as `X-Access-Token` on all `/api/*` requests |
 | `RUST_LOG` | `info` | Log level (error, warn, info, debug, trace) |
 | `PORT` | `8080` | (Not yet configurable; edit main.rs to change) |
+
+> **Security note:** the token gates direct API access (`/api/*` requires the
+> `X-Access-Token` header). Because the frontend is served by the same
+> backend, the token is embedded in the page — anyone who can open the page
+> can read it. For real protection on a remote machine, keep the port
+> private (SSH tunnel) or put nginx auth in front.
 
 ## Systemd Service (Production)
 

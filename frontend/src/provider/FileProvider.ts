@@ -2,6 +2,18 @@ import type { FileEntry, RootInfo, ReadFileResponse } from '../types';
 
 const API_BASE = '/api';
 
+// Access token injected into the page by the backend (see main.rs).
+// In dev mode (vite dev server) it may be absent — requests then proceed
+// without the header and the dev backend should run without the token gate.
+const TOKEN: string =
+  typeof window !== 'undefined' && (window as any).__ACCESS_TOKEN__
+    ? String((window as any).__ACCESS_TOKEN__)
+    : '';
+
+function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  return { 'X-Access-Token': TOKEN, ...extra };
+}
+
 async function handleResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const body = await res.json().catch(() => ({ error: res.statusText }));
@@ -10,18 +22,33 @@ async function handleResponse<T>(res: Response): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+async function apiFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const res = await fetch(url, {
+    ...init,
+    headers: {
+      ...authHeaders(
+        init.headers as Record<string, string> | undefined,
+      ),
+    },
+  });
+  if (res.status === 401) {
+    throw new Error('Unauthorized: invalid or missing access token');
+  }
+  return res;
+}
+
 export async function fetchRoot(): Promise<RootInfo> {
-  const res = await fetch(`${API_BASE}/root`);
+  const res = await apiFetch(`${API_BASE}/root`);
   return handleResponse(res);
 }
 
 export async function listDirectory(path: string): Promise<FileEntry[]> {
-  const res = await fetch(`${API_BASE}/list?path=${encodeURIComponent(path)}`);
+  const res = await apiFetch(`${API_BASE}/list?path=${encodeURIComponent(path)}`);
   return handleResponse(res);
 }
 
 export async function mkdir(path: string): Promise<void> {
-  await fetch(`${API_BASE}/mkdir`, {
+  await apiFetch(`${API_BASE}/mkdir`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ path }),
@@ -33,7 +60,7 @@ export async function createFile(
   content: string,
   contentType: 'text' | 'base64' = 'text'
 ): Promise<void> {
-  await fetch(`${API_BASE}/create-file`, {
+  await apiFetch(`${API_BASE}/create-file`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ path, content, content_type: contentType }),
@@ -45,7 +72,7 @@ export async function writeFile(
   content: string,
   contentType: 'text' | 'base64' = 'text'
 ): Promise<void> {
-  await fetch(`${API_BASE}/write`, {
+  await apiFetch(`${API_BASE}/write`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ path, content, content_type: contentType }),
@@ -53,12 +80,12 @@ export async function writeFile(
 }
 
 export async function readFile(path: string): Promise<ReadFileResponse> {
-  const res = await fetch(`${API_BASE}/read?path=${encodeURIComponent(path)}`);
+  const res = await apiFetch(`${API_BASE}/read?path=${encodeURIComponent(path)}`);
   return handleResponse(res);
 }
 
 export async function deleteEntry(path: string): Promise<void> {
-  await fetch(`${API_BASE}/delete`, {
+  await apiFetch(`${API_BASE}/delete`, {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ path }),
@@ -66,7 +93,7 @@ export async function deleteEntry(path: string): Promise<void> {
 }
 
 export async function renameEntry(from: string, to: string): Promise<void> {
-  await fetch(`${API_BASE}/rename`, {
+  await apiFetch(`${API_BASE}/rename`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ from, to }),
@@ -82,7 +109,7 @@ export async function uploadFiles(
     formData.append('file', file, file.name);
   }
   formData.append('target', targetPath);
-  const res = await fetch(`${API_BASE}/upload`, {
+  const res = await apiFetch(`${API_BASE}/upload`, {
     method: 'POST',
     body: formData,
   });

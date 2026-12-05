@@ -11,6 +11,9 @@ ExecStart=/opt/chonky-file-manager/backend/target/release/file-manager
 Environment=ROOT_DIR=/home/zhengsr
 Environment=FRONTEND_DIST=/opt/chonky-file-manager/frontend/dist
 Environment=RUST_LOG=info
+# Optional: set a fixed access token. If unset, one is generated with
+# `openssl rand -hex 24` at every start (printed in the journal).
+#Environment=ACCESS_TOKEN=change-me
 Restart=on-failure
 RestartSec=5
 
